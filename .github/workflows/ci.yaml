@@ -15,8 +15,9 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                php: ['8.4', '8.5']
-                symfony: ['7.4.*', '8.1.*']
+                # A Symfony aktívan támogatott sorai (7.4 LTS, 8.2).
+                php: ['8.4', '8.5', '8.6']
+                symfony: ['7.4.*', '8.2.*']
         steps:
             - uses: actions/checkout@v4
 
@@ -33,7 +34,16 @@ jobs:
                   "symfony/http-foundation:${{ matrix.symfony }}"
                   "symfony/http-kernel:${{ matrix.symfony }}"
 
+            # A vendor előtt fut: a manifest érvényessége nem igényel telepítést.
+            - name: A composer.json érvényessége
+              run: composer validate --strict
+
             - uses: ramsey/composer-install@v3
+              with:
+                  dependency-versions: highest
+
+            - name: A feloldott kulcsverziók
+              run: composer show --no-ansi | grep -E '^(codeconjure/|payum/core |symfony/http-kernel )'
 
             - name: Unit tesztek
               run: vendor/bin/phpunit
@@ -43,3 +53,28 @@ jobs:
 
             - name: ECS
               run: vendor/bin/ecs check --no-progress-bar
+
+    lowest:
+        name: "A legalacsonyabb függőségek (PHP 8.4)"
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.4'
+                  coverage: none
+
+            - name: A composer.json érvényessége
+              run: composer validate --strict
+
+            - uses: ramsey/composer-install@v3
+              with:
+                  dependency-versions: lowest
+
+            # Csak a tesztek: a `--prefer-lowest` a fejlesztői eszközöket is a
+            # legrégebbi verzióra húzza (ECS, PHPStan), ami nem a csomag
+            # kódjáról szóló bukást ad. A kérdés a DEKLARÁLT futásidejű alsó
+            # határok (codeconjure/simplepay, payum/core, psr/log).
+            - name: Unit tesztek
+              run: vendor/bin/phpunit
